@@ -41,20 +41,39 @@ should_run() {
 }
 submit() { docker exec jupyter spark-submit "$@" 2>&1 | grep -vE " (INFO|WARN) |^\s*$"; }
 
-# --- Ghi CPU/RAM các container mỗi ~5 giây (resource utilization) ---
+# --- Ghi CPU/RAM/NetIO/BlockIO các container mỗi <= 2 giây (resource utilization) ---
 mkdir -p "$RESULTS"
 STATS="$RESULTS/docker_stats.csv"
-[[ -f "$STATS" ]] || echo "timestamp,container,cpu_pct,mem_usage" > "$STATS"
+if [[ ! -f "$STATS" ]] || ! head -n 1 "$STATS" | grep -q "net_io"; then
+    echo "timestamp,container,cpu_pct,mem_usage,net_io,block_io" > "$STATS"
+fi
 (
-    while true; do
-        ts=$(date +%Y-%m-%dT%H:%M:%S)
-        docker stats --no-stream --format '{{.Name}},{{.CPUPerc}},{{.MemUsage}}' 2>/dev/null \
-            | sed "s|^|$ts,|; s|%||" >> "$STATS"
-        sleep 3
-    done
+    # Chỉ theo dõi các container thuộc cụm BigData của dự án (tránh lẫn container khác trên máy dev)
+    CONTAINERS=$(docker compose -f hdfs/docker-compose.yml ps --format '{{.Name}}' 2>/dev/null || true)
+    docker stats --format '{{.Name}},{{.CPUPerc}},{{.MemUsage}},{{.NetIO}},{{.BlockIO}}' $CONTAINERS 2>/dev/null \
+        | "$PYTHON" -u -c '
+import re, sys
+from datetime import datetime
+
+ansi = re.compile(r"\x1b\[[0-9;]*[a-zA-Z]|\r|%")
+seen = set()
+for raw in sys.stdin:
+    line = ansi.sub("", raw).strip()
+    if not line or "," not in line:
+        continue
+    name = line.split(",", 1)[0]
+    ts = datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
+    key = (ts, name)
+    if key in seen:
+        continue
+    if len(seen) > 500:
+        seen.clear()
+    seen.add(key)
+    print(f"{ts},{line}", flush=True)
+' >> "$STATS"
 ) &
 SAMPLER=$!
-trap 'kill $SAMPLER 2>/dev/null || true' EXIT
+trap 'pkill -P $SAMPLER 2>/dev/null || true; kill $SAMPLER 2>/dev/null || true' EXIT
 
 START=$(date +%s)
 

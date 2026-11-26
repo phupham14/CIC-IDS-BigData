@@ -116,6 +116,28 @@ services:
     volumes:
       - ..:/opt/project
 
+  spark-history-server:
+    image: cic-spark:3.5.1
+    container_name: spark-history-server
+    restart: unless-stopped
+    depends_on:
+      - namenode
+    environment:
+      - SPARK_DAEMON_MEMORY=512m
+    ports:
+      - "18080:18080"
+    volumes:
+      - ..:/opt/project
+    command: >
+      bash -c "
+        echo 'Chờ HDFS NameNode thoát SafeMode và tạo thư mục /spark-events...' &&
+        until curl -sf -X PUT 'http://namenode:9870/webhdfs/v1/spark-events?op=MKDIRS&user.name=root&permission=777' >/dev/null; do
+          sleep 3;
+        done &&
+        echo 'Thư mục /spark-events đã sẵn sàng. Khởi động Spark History Server...' &&
+        exec /opt/spark/bin/spark-class org.apache.spark.deploy.history.HistoryServer
+      "
+
   jupyter:
     image: cic-spark:3.5.1
     container_name: jupyter
