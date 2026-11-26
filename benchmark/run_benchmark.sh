@@ -5,7 +5,7 @@
 #   ./benchmark/run_benchmark.sh --only sql_hive  # chỉ một bước
 #   ./benchmark/run_benchmark.sh --from b4        # từ một bước trở đi
 #
-# Các bước: prepare | b1_pandas | b1_spark | b4 | sql_spark | sql_hive | summarize
+# Các bước: prepare | b1_pandas | b1_spark | b4 | sql_spark | sql_hive | b5 | summarize
 # Trong lúc chạy, CPU/RAM của các container được ghi vào results/docker_stats.csv
 set -euo pipefail
 export MSYS_NO_PATHCONV=1
@@ -13,7 +13,7 @@ export MSYS_NO_PATHCONV=1
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 PYTHON="${PYTHON:-python}"
 RESULTS=benchmark/results
-STEPS=(prepare b1_pandas b1_spark b4 sql_spark sql_hive summarize)
+STEPS=(prepare b1_pandas b1_spark b4 sql_spark sql_hive b5 summarize)
 SCALABILITY_CORES=(1 2 4)
 SCALABILITY_SIZES="100,200"
 
@@ -109,6 +109,11 @@ fi
 if should_run sql_hive; then
     log "B2 + B3 - Hive (MapReduce on YARN) trên flows và flows_csv"
     "$PYTHON" benchmark/bench_sql_hive.py
+fi
+
+if should_run b5; then
+    log "B5 - Tối ưu hóa Spark (AQE, Shuffle Partitions, BHJ vs SMJ, Caching)"
+    submit /opt/project/benchmark/bench_spark_optimization.py
 fi
 
 if should_run summarize; then
