@@ -26,6 +26,20 @@ services:
     env_file:
       - ./hadoop.env
 
+  datanode2:
+    image: bde2020/hadoop-datanode:2.0.0-hadoop3.2.1-java8
+    container_name: datanode2
+    restart: always
+    ports:
+      - "9865:9864"
+    volumes:
+      - hadoop_datanode2:/hadoop/dfs/data
+    environment:
+      SERVICE_PRECONDITION: "namenode:9870"
+      HADOOP_HEAPSIZE: "512"
+    env_file:
+      - ./hadoop.env
+
   resourcemanager:
     image: bde2020/hadoop-resourcemanager:2.0.0-hadoop3.2.1-java8
     container_name: resourcemanager
@@ -85,6 +99,8 @@ services:
     image: cic-spark:3.5.1
     container_name: spark-master
     restart: always
+    environment:
+      - SPARK_MASTER_OPTS=-Dspark.worker.timeout=15
     command: /opt/spark/bin/spark-class org.apache.spark.deploy.master.Master --host spark-master
     ports:
       - "8080:8080"
@@ -158,4 +174,5 @@ volumes:
   bench_local:
   hadoop_namenode:
   hadoop_datanode:
+  hadoop_datanode2:
   hive_metastore_postgresql:

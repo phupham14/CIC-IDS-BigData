@@ -24,6 +24,7 @@ parser.add_argument("--sizes", type=lambda v: parse_list(v, int), default=SIZES)
 args = parser.parse_args()
 
 spark = get_spark("benchmark-prepare")
+spark.conf.set("spark.hadoop.dfs.replication", "1")
 jvm = spark._jvm
 Path = jvm.org.apache.hadoop.fs.Path
 fs = jvm.org.apache.hadoop.fs.FileSystem.get(jvm.java.net.URI(RAW_DIR), spark._jsc.hadoopConfiguration())
