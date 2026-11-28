@@ -10,7 +10,8 @@ RUN pip install --no-cache-dir \
         numpy==1.24.4 \
         pyarrow==15.0.2 \
         matplotlib==3.7.5 \
-        seaborn==0.13.2
+        seaborn==0.13.2 \
+        pytest==7.4.3
 
 ENV SPARK_HOME=/opt/spark \
     PATH=/opt/spark/bin:/opt/spark/sbin:$PATH \
