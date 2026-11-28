@@ -260,7 +260,7 @@ Chạy sau khi pipeline đã xong (cluster đang chạy), mất khoảng 2-3 gi�
 - pandas chạy trong container `jupyter` (cùng phần cứng với Spark), đọc từ docker volume `/bench_local`; **mỗi lần đo là 1 process riêng, giới hạn 10 GB RAM thật (RSS)** do process cha giám sát → vượt quá thì kill và ghi `oom`. (Không dùng `RLIMIT_AS` vì nó tính bộ nhớ ảo, khiến pandas bị báo hết RAM sớm dù RAM thật còn trống.)
 - Spark B1: 2 executor × 2 core × 2 GB. Spark B4: executor 1 core × 1 GB, giới hạn bằng `spark.cores.max`.
 - Hive: MapReduce on YARN, thời gian lấy từ `Time taken` của Hive (không tính khởi động CLI).
-- CPU/RAM của các container được ghi mỗi ~5 giây vào `results/docker_stats.csv` (resource utilization).
+- CPU/RAM/network/disk I/O của các container được ghi ~3 giây/lần (resource utilization), mỗi kiểu chạy một file riêng và chỉ nối thêm: chạy đầy đủ → `docker_stats.csv`, `--only b5` → `docker_stats_b5.csv`, `--from b4` → `docker_stats_from_b4.csv`.
 
 **Kết quả** (`benchmark/results/`):
 
@@ -269,7 +269,10 @@ Chạy sau khi pipeline đã xong (cluster đang chạy), mất khoảng 2-3 gi�
 | `benchmark_summary.csv` | **Dùng cho biểu đồ**: median/min/max theo cấu hình, peak memory, speedup/efficiency (B4) |
 | `benchmark_results.csv` | Tất cả các lần đo |
 | `samples.csv` | Số dòng và dung lượng từng mức dữ liệu |
-| `docker_stats.csv` | CPU/RAM theo thời gian, đối chiếu với cột `started_at` |
+| `docker_stats.csv` | CPU/RAM theo thời gian trong lần chạy B1–B4 (2 cột I/O để trống: lúc đó chưa thu) |
+| `docker_stats_b5.csv` | CPU/RAM/IO trong lần chạy B5 |
+
+> **Múi giờ khi đối chiếu:** `timestamp` trong `docker_stats*.csv` và `started_at` của `b2b3_sql_hive.csv` (chạy trên host) là giờ máy host; `started_at` của các file còn lại (chạy trong container) là giờ UTC → cộng độ lệch múi giờ (Việt Nam: +7 giờ).
 
 ---
 

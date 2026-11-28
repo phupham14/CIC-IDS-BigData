@@ -80,8 +80,14 @@ if should_run cluster; then
     $COMPOSE up -d
 
     wait_for "HDFS ra khỏi safe mode" 180 docker exec namenode hdfs dfsadmin -safemode wait
-    wait_for "DataNode đã đăng ký" 180 \
-        bash -c "docker exec namenode hdfs dfsadmin -report 2>/dev/null | grep -qE 'Live datanodes \([1-9]'"
+    # 2 DataNode (replication = 2) -> chờ đủ cả 2, nếu không file ghi lúc này chỉ có 1 bản sao
+    wait_for "2 DataNode đã đăng ký" 180 \
+        bash -c "docker exec namenode hdfs dfsadmin -report 2>/dev/null | grep -qE 'Live datanodes \([2-9]'"
+    # Mọi Spark job ghi event log vào /spark-events (spark.eventLog.dir) -> thư mục phải có
+    # TRƯỚC job đầu tiên, không chờ spark-history-server tạo
+    docker exec namenode hdfs dfs -mkdir -p /spark-events
+    docker exec namenode hdfs dfs -chmod 777 /spark-events
+    echo "    /spark-events: OK"
     wait_for "Hive metastore (9083)" 300 \
         docker exec hive-server bash -c "timeout 2 bash -c '</dev/tcp/hive-metastore/9083'"
     wait_for "Spark có 2 worker" 180 docker exec jupyter python3 -c \

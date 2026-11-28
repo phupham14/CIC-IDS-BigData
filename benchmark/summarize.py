@@ -51,4 +51,7 @@ if scal.any():
 
 summary = summary.sort_values(keys).round({"median_s": 3, "min_s": 3, "max_s": 3})
 summary.to_csv(os.path.join(RESULTS_DIR, "benchmark_summary.csv"), index=False)
-print(summary.to_string(index=False))
+summary_txt = summary.to_string(index=False)
+with open(os.path.join(RESULTS_DIR, "summary.txt"), "w", encoding="utf-8") as f:
+    f.write(summary_txt + "\n")
+print(summary_txt)

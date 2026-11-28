@@ -1,0 +1,171 @@
+
+=== Plan: aqe=False_part=4 ===
+*(2) HashAggregate(keys=[destination_port#5, attack_category#94], functions=[count(1), avg(flow_duration#6L), avg(total_bytes#89), sum(total_packets#88L)], output=[destination_port#5, attack_category#94, flow_count#0L, avg_duration#1, avg_bytes#2, sum_packets#3L])
++- Exchange hashpartitioning(destination_port#5, attack_category#94, 4), ENSURE_REQUIREMENTS, [plan_id=176]
+   +- *(1) HashAggregate(keys=[destination_port#5, attack_category#94], functions=[partial_count(1), partial_avg(flow_duration#6L), partial_avg(total_bytes#89), partial_sum(total_packets#88L)], output=[destination_port#5, attack_category#94, count#206L, sum#207, count#208L, sum#209, count#210L, sum#211L])
+      +- *(1) ColumnarToRow
+         +- FileScan parquet spark_catalog.cic_ids2017.flows[destination_port#5,flow_duration#6L,total_packets#88L,total_bytes#89,attack_category#94] Batched: true, DataFilters: [], Format: Parquet, Location: CatalogFileIndex(1 paths)[hdfs://namenode:9000/cic-ids2017/processed/flows], PartitionFilters: [], PushedFilters: [], ReadSchema: struct<destination_port:int,flow_duration:bigint,total_packets:bigint,total_bytes:double>
+
+
+=== Plan: aqe=False_part=16 ===
+*(2) HashAggregate(keys=[destination_port#267, attack_category#356], functions=[count(1), avg(flow_duration#268L), avg(total_bytes#351), sum(total_packets#350L)], output=[destination_port#267, attack_category#356, flow_count#262L, avg_duration#263, avg_bytes#264, sum_packets#265L])
++- Exchange hashpartitioning(destination_port#267, attack_category#356, 16), ENSURE_REQUIREMENTS, [plan_id=364]
+   +- *(1) HashAggregate(keys=[destination_port#267, attack_category#356], functions=[partial_count(1), partial_avg(flow_duration#268L), partial_avg(total_bytes#351), partial_sum(total_packets#350L)], output=[destination_port#267, attack_category#356, count#378L, sum#379, count#380L, sum#381, count#382L, sum#383L])
+      +- *(1) ColumnarToRow
+         +- FileScan parquet spark_catalog.cic_ids2017.flows[destination_port#267,flow_duration#268L,total_packets#350L,total_bytes#351,attack_category#356] Batched: true, DataFilters: [], Format: Parquet, Location: CatalogFileIndex(1 paths)[hdfs://namenode:9000/cic-ids2017/processed/flows], PartitionFilters: [], PushedFilters: [], ReadSchema: struct<destination_port:int,flow_duration:bigint,total_packets:bigint,total_bytes:double>
+
+
+=== Plan: aqe=False_part=64 ===
+*(2) HashAggregate(keys=[destination_port#439, attack_category#528], functions=[count(1), avg(flow_duration#440L), avg(total_bytes#523), sum(total_packets#522L)], output=[destination_port#439, attack_category#528, flow_count#434L, avg_duration#435, avg_bytes#436, sum_packets#437L])
++- Exchange hashpartitioning(destination_port#439, attack_category#528, 64), ENSURE_REQUIREMENTS, [plan_id=552]
+   +- *(1) HashAggregate(keys=[destination_port#439, attack_category#528], functions=[partial_count(1), partial_avg(flow_duration#440L), partial_avg(total_bytes#523), partial_sum(total_packets#522L)], output=[destination_port#439, attack_category#528, count#550L, sum#551, count#552L, sum#553, count#554L, sum#555L])
+      +- *(1) ColumnarToRow
+         +- FileScan parquet spark_catalog.cic_ids2017.flows[destination_port#439,flow_duration#440L,total_packets#522L,total_bytes#523,attack_category#528] Batched: true, DataFilters: [], Format: Parquet, Location: CatalogFileIndex(1 paths)[hdfs://namenode:9000/cic-ids2017/processed/flows], PartitionFilters: [], PushedFilters: [], ReadSchema: struct<destination_port:int,flow_duration:bigint,total_packets:bigint,total_bytes:double>
+
+
+=== Plan: aqe=False_part=200 ===
+*(2) HashAggregate(keys=[destination_port#611, attack_category#700], functions=[count(1), avg(flow_duration#612L), avg(total_bytes#695), sum(total_packets#694L)], output=[destination_port#611, attack_category#700, flow_count#606L, avg_duration#607, avg_bytes#608, sum_packets#609L])
++- Exchange hashpartitioning(destination_port#611, attack_category#700, 200), ENSURE_REQUIREMENTS, [plan_id=740]
+   +- *(1) HashAggregate(keys=[destination_port#611, attack_category#700], functions=[partial_count(1), partial_avg(flow_duration#612L), partial_avg(total_bytes#695), partial_sum(total_packets#694L)], output=[destination_port#611, attack_category#700, count#722L, sum#723, count#724L, sum#725, count#726L, sum#727L])
+      +- *(1) ColumnarToRow
+         +- FileScan parquet spark_catalog.cic_ids2017.flows[destination_port#611,flow_duration#612L,total_packets#694L,total_bytes#695,attack_category#700] Batched: true, DataFilters: [], Format: Parquet, Location: CatalogFileIndex(1 paths)[hdfs://namenode:9000/cic-ids2017/processed/flows], PartitionFilters: [], PushedFilters: [], ReadSchema: struct<destination_port:int,flow_duration:bigint,total_packets:bigint,total_bytes:double>
+
+
+=== Plan: aqe=True_part=4 ===
+AdaptiveSparkPlan isFinalPlan=true
++- == Final Plan ==
+   *(2) HashAggregate(keys=[destination_port#783, attack_category#872], functions=[count(1), avg(flow_duration#784L), avg(total_bytes#867), sum(total_packets#866L)], output=[destination_port#783, attack_category#872, flow_count#778L, avg_duration#779, avg_bytes#780, sum_packets#781L])
+   +- AQEShuffleRead coalesced
+      +- ShuffleQueryStage 0
+         +- Exchange hashpartitioning(destination_port#783, attack_category#872, 4), ENSURE_REQUIREMENTS, [plan_id=961]
+            +- *(1) HashAggregate(keys=[destination_port#783, attack_category#872], functions=[partial_count(1), partial_avg(flow_duration#784L), partial_avg(total_bytes#867), partial_sum(total_packets#866L)], output=[destination_port#783, attack_category#872, count#894L, sum#895, count#896L, sum#897, count#898L, sum#899L])
+               +- *(1) ColumnarToRow
+                  +- FileScan parquet spark_catalog.cic_ids2017.flows[destination_port#783,flow_duration#784L,total_packets#866L,total_bytes#867,attack_category#872] Batched: true, DataFilters: [], Format: Parquet, Location: CatalogFileIndex(1 paths)[hdfs://namenode:9000/cic-ids2017/processed/flows], PartitionFilters: [], PushedFilters: [], ReadSchema: struct<destination_port:int,flow_duration:bigint,total_packets:bigint,total_bytes:double>
++- == Initial Plan ==
+   HashAggregate(keys=[destination_port#783, attack_category#872], functions=[count(1), avg(flow_duration#784L), avg(total_bytes#867), sum(total_packets#866L)], output=[destination_port#783, attack_category#872, flow_count#778L, avg_duration#779, avg_bytes#780, sum_packets#781L])
+   +- Exchange hashpartitioning(destination_port#783, attack_category#872, 4), ENSURE_REQUIREMENTS, [plan_id=947]
+      +- HashAggregate(keys=[destination_port#783, attack_category#872], functions=[partial_count(1), partial_avg(flow_duration#784L), partial_avg(total_bytes#867), partial_sum(total_packets#866L)], output=[destination_port#783, attack_category#872, count#894L, sum#895, count#896L, sum#897, count#898L, sum#899L])
+         +- FileScan parquet spark_catalog.cic_ids2017.flows[destination_port#783,flow_duration#784L,total_packets#866L,total_bytes#867,attack_category#872] Batched: true, DataFilters: [], Format: Parquet, Location: CatalogFileIndex(1 paths)[hdfs://namenode:9000/cic-ids2017/processed/flows], PartitionFilters: [], PushedFilters: [], ReadSchema: struct<destination_port:int,flow_duration:bigint,total_packets:bigint,total_bytes:double>
+
+
+=== Plan: aqe=True_part=16 ===
+AdaptiveSparkPlan isFinalPlan=true
++- == Final Plan ==
+   *(2) HashAggregate(keys=[destination_port#980, attack_category#1069], functions=[count(1), avg(flow_duration#981L), avg(total_bytes#1064), sum(total_packets#1063L)], output=[destination_port#980, attack_category#1069, flow_count#975L, avg_duration#976, avg_bytes#977, sum_packets#978L])
+   +- AQEShuffleRead coalesced
+      +- ShuffleQueryStage 0
+         +- Exchange hashpartitioning(destination_port#980, attack_category#1069, 16), ENSURE_REQUIREMENTS, [plan_id=1186]
+            +- *(1) HashAggregate(keys=[destination_port#980, attack_category#1069], functions=[partial_count(1), partial_avg(flow_duration#981L), partial_avg(total_bytes#1064), partial_sum(total_packets#1063L)], output=[destination_port#980, attack_category#1069, count#1091L, sum#1092, count#1093L, sum#1094, count#1095L, sum#1096L])
+               +- *(1) ColumnarToRow
+                  +- FileScan parquet spark_catalog.cic_ids2017.flows[destination_port#980,flow_duration#981L,total_packets#1063L,total_bytes#1064,attack_category#1069] Batched: true, DataFilters: [], Format: Parquet, Location: CatalogFileIndex(1 paths)[hdfs://namenode:9000/cic-ids2017/processed/flows], PartitionFilters: [], PushedFilters: [], ReadSchema: struct<destination_port:int,flow_duration:bigint,total_packets:bigint,total_bytes:double>
++- == Initial Plan ==
+   HashAggregate(keys=[destination_port#980, attack_category#1069], functions=[count(1), avg(flow_duration#981L), avg(total_bytes#1064), sum(total_packets#1063L)], output=[destination_port#980, attack_category#1069, flow_count#975L, avg_duration#976, avg_bytes#977, sum_packets#978L])
+   +- Exchange hashpartitioning(destination_port#980, attack_category#1069, 16), ENSURE_REQUIREMENTS, [plan_id=1172]
+      +- HashAggregate(keys=[destination_port#980, attack_category#1069], functions=[partial_count(1), partial_avg(flow_duration#981L), partial_avg(total_bytes#1064), partial_sum(total_packets#1063L)], output=[destination_port#980, attack_category#1069, count#1091L, sum#1092, count#1093L, sum#1094, count#1095L, sum#1096L])
+         +- FileScan parquet spark_catalog.cic_ids2017.flows[destination_port#980,flow_duration#981L,total_packets#1063L,total_bytes#1064,attack_category#1069] Batched: true, DataFilters: [], Format: Parquet, Location: CatalogFileIndex(1 paths)[hdfs://namenode:9000/cic-ids2017/processed/flows], PartitionFilters: [], PushedFilters: [], ReadSchema: struct<destination_port:int,flow_duration:bigint,total_packets:bigint,total_bytes:double>
+
+
+=== Plan: aqe=True_part=64 ===
+AdaptiveSparkPlan isFinalPlan=true
++- == Final Plan ==
+   *(2) HashAggregate(keys=[destination_port#1177, attack_category#1266], functions=[count(1), avg(flow_duration#1178L), avg(total_bytes#1261), sum(total_packets#1260L)], output=[destination_port#1177, attack_category#1266, flow_count#1172L, avg_duration#1173, avg_bytes#1174, sum_packets#1175L])
+   +- AQEShuffleRead coalesced
+      +- ShuffleQueryStage 0
+         +- Exchange hashpartitioning(destination_port#1177, attack_category#1266, 64), ENSURE_REQUIREMENTS, [plan_id=1411]
+            +- *(1) HashAggregate(keys=[destination_port#1177, attack_category#1266], functions=[partial_count(1), partial_avg(flow_duration#1178L), partial_avg(total_bytes#1261), partial_sum(total_packets#1260L)], output=[destination_port#1177, attack_category#1266, count#1288L, sum#1289, count#1290L, sum#1291, count#1292L, sum#1293L])
+               +- *(1) ColumnarToRow
+                  +- FileScan parquet spark_catalog.cic_ids2017.flows[destination_port#1177,flow_duration#1178L,total_packets#1260L,total_bytes#1261,attack_category#1266] Batched: true, DataFilters: [], Format: Parquet, Location: CatalogFileIndex(1 paths)[hdfs://namenode:9000/cic-ids2017/processed/flows], PartitionFilters: [], PushedFilters: [], ReadSchema: struct<destination_port:int,flow_duration:bigint,total_packets:bigint,total_bytes:double>
++- == Initial Plan ==
+   HashAggregate(keys=[destination_port#1177, attack_category#1266], functions=[count(1), avg(flow_duration#1178L), avg(total_bytes#1261), sum(total_packets#1260L)], output=[destination_port#1177, attack_category#1266, flow_count#1172L, avg_duration#1173, avg_bytes#1174, sum_packets#1175L])
+   +- Exchange hashpartitioning(destination_port#1177, attack_category#1266, 64), ENSURE_REQUIREMENTS, [plan_id=1397]
+      +- HashAggregate(keys=[destination_port#1177, attack_category#1266], functions=[partial_count(1), partial_avg(flow_duration#1178L), partial_avg(total_bytes#1261), partial_sum(total_packets#1260L)], output=[destination_port#1177, attack_category#1266, count#1288L, sum#1289, count#1290L, sum#1291, count#1292L, sum#1293L])
+         +- FileScan parquet spark_catalog.cic_ids2017.flows[destination_port#1177,flow_duration#1178L,total_packets#1260L,total_bytes#1261,attack_category#1266] Batched: true, DataFilters: [], Format: Parquet, Location: CatalogFileIndex(1 paths)[hdfs://namenode:9000/cic-ids2017/processed/flows], PartitionFilters: [], PushedFilters: [], ReadSchema: struct<destination_port:int,flow_duration:bigint,total_packets:bigint,total_bytes:double>
+
+
+=== Plan: aqe=True_part=200 ===
+AdaptiveSparkPlan isFinalPlan=true
++- == Final Plan ==
+   *(2) HashAggregate(keys=[destination_port#1374, attack_category#1463], functions=[count(1), avg(flow_duration#1375L), avg(total_bytes#1458), sum(total_packets#1457L)], output=[destination_port#1374, attack_category#1463, flow_count#1369L, avg_duration#1370, avg_bytes#1371, sum_packets#1372L])
+   +- AQEShuffleRead coalesced
+      +- ShuffleQueryStage 0
+         +- Exchange hashpartitioning(destination_port#1374, attack_category#1463, 200), ENSURE_REQUIREMENTS, [plan_id=1636]
+            +- *(1) HashAggregate(keys=[destination_port#1374, attack_category#1463], functions=[partial_count(1), partial_avg(flow_duration#1375L), partial_avg(total_bytes#1458), partial_sum(total_packets#1457L)], output=[destination_port#1374, attack_category#1463, count#1485L, sum#1486, count#1487L, sum#1488, count#1489L, sum#1490L])
+               +- *(1) ColumnarToRow
+                  +- FileScan parquet spark_catalog.cic_ids2017.flows[destination_port#1374,flow_duration#1375L,total_packets#1457L,total_bytes#1458,attack_category#1463] Batched: true, DataFilters: [], Format: Parquet, Location: CatalogFileIndex(1 paths)[hdfs://namenode:9000/cic-ids2017/processed/flows], PartitionFilters: [], PushedFilters: [], ReadSchema: struct<destination_port:int,flow_duration:bigint,total_packets:bigint,total_bytes:double>
++- == Initial Plan ==
+   HashAggregate(keys=[destination_port#1374, attack_category#1463], functions=[count(1), avg(flow_duration#1375L), avg(total_bytes#1458), sum(total_packets#1457L)], output=[destination_port#1374, attack_category#1463, flow_count#1369L, avg_duration#1370, avg_bytes#1371, sum_packets#1372L])
+   +- Exchange hashpartitioning(destination_port#1374, attack_category#1463, 200), ENSURE_REQUIREMENTS, [plan_id=1622]
+      +- HashAggregate(keys=[destination_port#1374, attack_category#1463], functions=[partial_count(1), partial_avg(flow_duration#1375L), partial_avg(total_bytes#1458), partial_sum(total_packets#1457L)], output=[destination_port#1374, attack_category#1463, count#1485L, sum#1486, count#1487L, sum#1488, count#1489L, sum#1490L])
+         +- FileScan parquet spark_catalog.cic_ids2017.flows[destination_port#1374,flow_duration#1375L,total_packets#1457L,total_bytes#1458,attack_category#1463] Batched: true, DataFilters: [], Format: Parquet, Location: CatalogFileIndex(1 paths)[hdfs://namenode:9000/cic-ids2017/processed/flows], PartitionFilters: [], PushedFilters: [], ReadSchema: struct<destination_port:int,flow_duration:bigint,total_packets:bigint,total_bytes:double>
+
+
+=== Plan: join_BHJ ===
+AdaptiveSparkPlan isFinalPlan=true
++- == Final Plan ==
+   *(3) HashAggregate(keys=[service_group#1662, attack_category#1659], functions=[count(1), avg(flow_bytes_s#1584), sum(total_packets#1653L)], output=[service_group#1662, attack_category#1659, flow_count#1566L, avg_flow_bytes_s#1567, sum_packets#1568L])
+   +- AQEShuffleRead coalesced
+      +- ShuffleQueryStage 1
+         +- Exchange hashpartitioning(service_group#1662, attack_category#1659, 16), ENSURE_REQUIREMENTS, [plan_id=2374]
+            +- *(2) HashAggregate(keys=[service_group#1662, attack_category#1659], functions=[partial_count(1), partial_avg(flow_bytes_s#1584), partial_sum(total_packets#1653L)], output=[service_group#1662, attack_category#1659, count#1682L, sum#1683, count#1684L, sum#1685L])
+               +- *(2) Project [flow_bytes_s#1584, total_packets#1653L, attack_category#1659, service_group#1662]
+                  +- *(2) BroadcastHashJoin [destination_port#1570], [destination_port#1660], Inner, BuildRight, false
+                     :- *(2) Filter isnotnull(destination_port#1570)
+                     :  +- *(2) ColumnarToRow
+                     :     +- FileScan parquet spark_catalog.cic_ids2017.flows[destination_port#1570,flow_bytes_s#1584,total_packets#1653L,attack_category#1659] Batched: true, DataFilters: [isnotnull(destination_port#1570)], Format: Parquet, Location: CatalogFileIndex(1 paths)[hdfs://namenode:9000/cic-ids2017/processed/flows], PartitionFilters: [], PushedFilters: [IsNotNull(destination_port)], ReadSchema: struct<destination_port:int,flow_bytes_s:double,total_packets:bigint>
+                     +- BroadcastQueryStage 0
+                        +- BroadcastExchange HashedRelationBroadcastMode(List(cast(input[0, int, false] as bigint)),false), [plan_id=2316]
+                           +- *(1) Filter isnotnull(destination_port#1660)
+                              +- *(1) ColumnarToRow
+                                 +- FileScan parquet spark_catalog.cic_ids2017.dim_port_service[destination_port#1660,service_group#1662] Batched: true, DataFilters: [isnotnull(destination_port#1660)], Format: Parquet, Location: InMemoryFileIndex(1 paths)[hdfs://namenode:9000/cic-ids2017/processed/dim_port_service], PartitionFilters: [], PushedFilters: [IsNotNull(destination_port)], ReadSchema: struct<destination_port:int,service_group:string>
++- == Initial Plan ==
+   HashAggregate(keys=[service_group#1662, attack_category#1659], functions=[count(1), avg(flow_bytes_s#1584), sum(total_packets#1653L)], output=[service_group#1662, attack_category#1659, flow_count#1566L, avg_flow_bytes_s#1567, sum_packets#1568L])
+   +- Exchange hashpartitioning(service_group#1662, attack_category#1659, 16), ENSURE_REQUIREMENTS, [plan_id=2292]
+      +- HashAggregate(keys=[service_group#1662, attack_category#1659], functions=[partial_count(1), partial_avg(flow_bytes_s#1584), partial_sum(total_packets#1653L)], output=[service_group#1662, attack_category#1659, count#1682L, sum#1683, count#1684L, sum#1685L])
+         +- Project [flow_bytes_s#1584, total_packets#1653L, attack_category#1659, service_group#1662]
+            +- BroadcastHashJoin [destination_port#1570], [destination_port#1660], Inner, BuildRight, false
+               :- Filter isnotnull(destination_port#1570)
+               :  +- FileScan parquet spark_catalog.cic_ids2017.flows[destination_port#1570,flow_bytes_s#1584,total_packets#1653L,attack_category#1659] Batched: true, DataFilters: [isnotnull(destination_port#1570)], Format: Parquet, Location: CatalogFileIndex(1 paths)[hdfs://namenode:9000/cic-ids2017/processed/flows], PartitionFilters: [], PushedFilters: [IsNotNull(destination_port)], ReadSchema: struct<destination_port:int,flow_bytes_s:double,total_packets:bigint>
+               +- BroadcastExchange HashedRelationBroadcastMode(List(cast(input[0, int, false] as bigint)),false), [plan_id=2287]
+                  +- Filter isnotnull(destination_port#1660)
+                     +- FileScan parquet spark_catalog.cic_ids2017.dim_port_service[destination_port#1660,service_group#1662] Batched: true, DataFilters: [isnotnull(destination_port#1660)], Format: Parquet, Location: InMemoryFileIndex(1 paths)[hdfs://namenode:9000/cic-ids2017/processed/dim_port_service], PartitionFilters: [], PushedFilters: [IsNotNull(destination_port)], ReadSchema: struct<destination_port:int,service_group:string>
+
+
+=== Plan: join_SMJ ===
+AdaptiveSparkPlan isFinalPlan=true
++- == Final Plan ==
+   *(6) HashAggregate(keys=[service_group#1848, attack_category#1845], functions=[count(1), avg(flow_bytes_s#1770), sum(total_packets#1839L)], output=[service_group#1848, attack_category#1845, flow_count#1752L, avg_flow_bytes_s#1753, sum_packets#1754L])
+   +- AQEShuffleRead coalesced
+      +- ShuffleQueryStage 2
+         +- Exchange hashpartitioning(service_group#1848, attack_category#1845, 16), ENSURE_REQUIREMENTS, [plan_id=3462]
+            +- *(5) HashAggregate(keys=[service_group#1848, attack_category#1845], functions=[partial_count(1), partial_avg(flow_bytes_s#1770), partial_sum(total_packets#1839L)], output=[service_group#1848, attack_category#1845, count#1865L, sum#1866, count#1867L, sum#1868L])
+               +- *(5) Project [flow_bytes_s#1770, total_packets#1839L, attack_category#1845, service_group#1848]
+                  +- *(5) SortMergeJoin [destination_port#1756], [destination_port#1846], Inner
+                     :- *(3) Sort [destination_port#1756 ASC NULLS FIRST], false, 0
+                     :  +- AQEShuffleRead coalesced
+                     :     +- ShuffleQueryStage 0
+                     :        +- Exchange hashpartitioning(destination_port#1756, 16), ENSURE_REQUIREMENTS, [plan_id=3352]
+                     :           +- *(1) Filter isnotnull(destination_port#1756)
+                     :              +- *(1) ColumnarToRow
+                     :                 +- FileScan parquet spark_catalog.cic_ids2017.flows[destination_port#1756,flow_bytes_s#1770,total_packets#1839L,attack_category#1845] Batched: true, DataFilters: [isnotnull(destination_port#1756)], Format: Parquet, Location: CatalogFileIndex(1 paths)[hdfs://namenode:9000/cic-ids2017/processed/flows], PartitionFilters: [], PushedFilters: [IsNotNull(destination_port)], ReadSchema: struct<destination_port:int,flow_bytes_s:double,total_packets:bigint>
+                     +- *(4) Sort [destination_port#1846 ASC NULLS FIRST], false, 0
+                        +- AQEShuffleRead coalesced
+                           +- ShuffleQueryStage 1
+                              +- Exchange hashpartitioning(destination_port#1846, 16), ENSURE_REQUIREMENTS, [plan_id=3369]
+                                 +- *(2) Filter isnotnull(destination_port#1846)
+                                    +- *(2) ColumnarToRow
+                                       +- FileScan parquet spark_catalog.cic_ids2017.dim_port_service[destination_port#1846,service_group#1848] Batched: true, DataFilters: [isnotnull(destination_port#1846)], Format: Parquet, Location: InMemoryFileIndex(1 paths)[hdfs://namenode:9000/cic-ids2017/processed/dim_port_service], PartitionFilters: [], PushedFilters: [IsNotNull(destination_port)], ReadSchema: struct<destination_port:int,service_group:string>
++- == Initial Plan ==
+   HashAggregate(keys=[service_group#1848, attack_category#1845], functions=[count(1), avg(flow_bytes_s#1770), sum(total_packets#1839L)], output=[service_group#1848, attack_category#1845, flow_count#1752L, avg_flow_bytes_s#1753, sum_packets#1754L])
+   +- Exchange hashpartitioning(service_group#1848, attack_category#1845, 16), ENSURE_REQUIREMENTS, [plan_id=3321]
+      +- HashAggregate(keys=[service_group#1848, attack_category#1845], functions=[partial_count(1), partial_avg(flow_bytes_s#1770), partial_sum(total_packets#1839L)], output=[service_group#1848, attack_category#1845, count#1865L, sum#1866, count#1867L, sum#1868L])
+         +- Project [flow_bytes_s#1770, total_packets#1839L, attack_category#1845, service_group#1848]
+            +- SortMergeJoin [destination_port#1756], [destination_port#1846], Inner
+               :- Sort [destination_port#1756 ASC NULLS FIRST], false, 0
+               :  +- Exchange hashpartitioning(destination_port#1756, 16), ENSURE_REQUIREMENTS, [plan_id=3313]
+               :     +- Filter isnotnull(destination_port#1756)
+               :        +- FileScan parquet spark_catalog.cic_ids2017.flows[destination_port#1756,flow_bytes_s#1770,total_packets#1839L,attack_category#1845] Batched: true, DataFilters: [isnotnull(destination_port#1756)], Format: Parquet, Location: CatalogFileIndex(1 paths)[hdfs://namenode:9000/cic-ids2017/processed/flows], PartitionFilters: [], PushedFilters: [IsNotNull(destination_port)], ReadSchema: struct<destination_port:int,flow_bytes_s:double,total_packets:bigint>
+               +- Sort [destination_port#1846 ASC NULLS FIRST], false, 0
+                  +- Exchange hashpartitioning(destination_port#1846, 16), ENSURE_REQUIREMENTS, [plan_id=3314]
+                     +- Filter isnotnull(destination_port#1846)
+                        +- FileScan parquet spark_catalog.cic_ids2017.dim_port_service[destination_port#1846,service_group#1848] Batched: true, DataFilters: [isnotnull(destination_port#1846)], Format: Parquet, Location: InMemoryFileIndex(1 paths)[hdfs://namenode:9000/cic-ids2017/processed/dim_port_service], PartitionFilters: [], PushedFilters: [IsNotNull(destination_port)], ReadSchema: struct<destination_port:int,service_group:string>
+

@@ -5,15 +5,16 @@
 #   ./benchmark/run_benchmark.sh --only sql_hive  # chỉ một bước
 #   ./benchmark/run_benchmark.sh --from b4        # từ một bước trở đi
 #
-# Các bước: prepare | b1_pandas | b1_spark | b4 | sql_spark | sql_hive | summarize
-# Trong lúc chạy, CPU/RAM của các container được ghi vào results/docker_stats.csv
+# Các bước: prepare | b1_pandas | b1_spark | b4 | sql_spark | sql_hive | b5 | summarize
+# Trong lúc chạy, CPU/RAM/IO của các container được ghi vào results/docker_stats*.csv
+# (chạy đầy đủ -> docker_stats.csv, --only b5 -> docker_stats_b5.csv, --from b4 -> docker_stats_from_b4.csv)
 set -euo pipefail
 export MSYS_NO_PATHCONV=1
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 PYTHON="${PYTHON:-python}"
 RESULTS=benchmark/results
-STEPS=(prepare b1_pandas b1_spark b4 sql_spark sql_hive summarize)
+STEPS=(prepare b1_pandas b1_spark b4 sql_spark sql_hive b5 summarize)
 SCALABILITY_CORES=(1 2 4)
 SCALABILITY_SIZES="100,200"
 
@@ -41,16 +42,25 @@ should_run() {
 }
 submit() { docker exec jupyter spark-submit "$@" 2>&1 | grep -vE " (INFO|WARN) |^\s*$"; }
 
-# --- Ghi CPU/RAM các container mỗi ~5 giây (resource utilization) ---
+# --- Ghi CPU/RAM/NetIO/BlockIO các container ~3 giây/lần (resource utilization) ---
+# Mỗi kiểu chạy ghi file riêng và chỉ nối thêm -> không ghi đè số liệu của lần chạy khác
 mkdir -p "$RESULTS"
-STATS="$RESULTS/docker_stats.csv"
-[[ -f "$STATS" ]] || echo "timestamp,container,cpu_pct,mem_usage" > "$STATS"
+if [[ -n "$ONLY" ]]; then STATS="$RESULTS/docker_stats_$ONLY.csv"
+elif [[ "$FROM" != "${STEPS[0]}" ]]; then STATS="$RESULTS/docker_stats_from_$FROM.csv"
+else STATS="$RESULTS/docker_stats.csv"; fi
+[[ -f "$STATS" ]] || echo "timestamp,container,cpu_pct,mem_usage,net_io,block_io" > "$STATS"
+
+# Chỉ theo dõi các container của cụm (tránh lẫn container khác trên máy)
+CONTAINERS=$(docker compose -f hdfs/docker-compose.yml ps --format '{{.Name}}' 2>/dev/null | tr '\n' ' ')
+PARENT=$$
 (
-    while true; do
+    # --no-stream: mỗi lần 1 snapshot rồi thoát -> dòng ghi trọn vẹn, không có process docker chạy mãi.
+    # kill -0 $PARENT: script chính kết thúc (kể cả Ctrl+C) thì vòng lặp tự dừng.
+    while kill -0 "$PARENT" 2>/dev/null; do
         ts=$(date +%Y-%m-%dT%H:%M:%S)
-        docker stats --no-stream --format '{{.Name}},{{.CPUPerc}},{{.MemUsage}}' 2>/dev/null \
-            | sed "s|^|$ts,|; s|%||" >> "$STATS"
-        sleep 3
+        docker stats --no-stream --format '{{.Name}},{{.CPUPerc}},{{.MemUsage}},{{.NetIO}},{{.BlockIO}}' \
+            $CONTAINERS 2>/dev/null | sed "s|^|$ts,|; s|%||" >> "$STATS"
+        sleep 1
     done
 ) &
 SAMPLER=$!
@@ -90,6 +100,11 @@ fi
 if should_run sql_hive; then
     log "B2 + B3 - Hive (MapReduce on YARN) trên flows và flows_csv"
     "$PYTHON" benchmark/bench_sql_hive.py
+fi
+
+if should_run b5; then
+    log "B5 - Tối ưu hóa Spark (AQE, Shuffle Partitions, BHJ vs SMJ, Caching)"
+    submit /opt/project/benchmark/bench_spark_optimization.py
 fi
 
 if should_run summarize; then
