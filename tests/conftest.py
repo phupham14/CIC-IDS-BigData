@@ -3,7 +3,7 @@ Fixture dùng chung cho unit test. Chạy trong container jupyter (có sẵn PyS
 
     docker exec jupyter python3 -m pytest /opt/project/tests -q
 
-SparkSession chạy local[2], catalog in-memory -> không cần HDFS / Hive metastore.
+SparkSession chạy local[2], catalog in-memory, tắt event log -> không cần HDFS / Hive metastore.
 """
 import os
 import sys
@@ -32,6 +32,8 @@ def spark():
                .config("spark.sql.catalogImplementation", "in-memory")
                .config("spark.sql.shuffle.partitions", "2")
                .config("spark.ui.enabled", "false")
+               # spark-defaults.conf bật event log ghi lên hdfs://namenode/spark-events
+               .config("spark.eventLog.enabled", "false")
                .getOrCreate())
     yield session
     session.stop()
