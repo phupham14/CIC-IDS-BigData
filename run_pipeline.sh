@@ -130,12 +130,14 @@ if should_run hive; then
 fi
 
 # ---------------------------------------------------------------------------
-# 5. Spark: ingest raw -> cleaning -> transform
+# 5. Spark: ingest raw -> cleaning -> transform -> kiểm tra chất lượng dữ liệu
+#    quality_checks.py thoát với mã 1 nếu có check mức "error" thất bại -> dừng pipeline
 # ---------------------------------------------------------------------------
 if should_run spark; then
     spark_submit ingest_raw.py
     spark_submit cleaning.py
     spark_submit transform.py
+    spark_submit quality_checks.py
 fi
 
 # ---------------------------------------------------------------------------

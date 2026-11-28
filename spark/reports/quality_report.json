@@ -1,0 +1,163 @@
+{
+  "table": "cic_ids2017.flows",
+  "checks_total": 21,
+  "checks_failed": 0,
+  "errors": 0,
+  "passed": true,
+  "elapsed_seconds": 111.5,
+  "checks": [
+    {
+      "check": "row_count_positive",
+      "severity": "error",
+      "passed": true,
+      "observed": 2520691,
+      "description": "Bảng flows có dữ liệu"
+    },
+    {
+      "check": "not_null_required",
+      "severity": "error",
+      "passed": true,
+      "observed": 0,
+      "description": "Feature gốc + metadata không được null"
+    },
+    {
+      "check": "no_nan_infinity",
+      "severity": "error",
+      "passed": true,
+      "observed": 0,
+      "description": "Không còn NaN / Infinity trong cột số thực"
+    },
+    {
+      "check": "non_negative",
+      "severity": "error",
+      "passed": true,
+      "observed": 0,
+      "description": "Thời gian, tốc độ, số gói tin không âm"
+    },
+    {
+      "check": "destination_port_range",
+      "severity": "error",
+      "passed": true,
+      "observed": 0,
+      "description": "destination_port trong [0, 65535]"
+    },
+    {
+      "check": "label_known",
+      "severity": "error",
+      "passed": true,
+      "observed": 0,
+      "description": "Label thuộc 15 nhãn của CIC-IDS2017"
+    },
+    {
+      "check": "category_matches_label",
+      "severity": "error",
+      "passed": true,
+      "observed": 0,
+      "description": "attack_category đúng theo LABEL_TO_CATEGORY"
+    },
+    {
+      "check": "is_attack_matches_label",
+      "severity": "error",
+      "passed": true,
+      "observed": 0,
+      "description": "is_attack = 1 khi và chỉ khi label != BENIGN"
+    },
+    {
+      "check": "seq_index_non_negative",
+      "severity": "error",
+      "passed": true,
+      "observed": 0,
+      "description": "seq_index >= 0"
+    },
+    {
+      "check": "time_bucket_range",
+      "severity": "error",
+      "passed": true,
+      "observed": 0,
+      "description": "time_bucket trong [0, 99]"
+    },
+    {
+      "check": "pseudo_minute_in_window",
+      "severity": "error",
+      "passed": true,
+      "observed": 0,
+      "description": "pseudo_minute nằm trong khung giờ của file/session"
+    },
+    {
+      "check": "total_packets_consistent",
+      "severity": "error",
+      "passed": true,
+      "observed": 0,
+      "description": "total_packets = fwd + bwd"
+    },
+    {
+      "check": "has_response_consistent",
+      "severity": "error",
+      "passed": true,
+      "observed": 0,
+      "description": "has_response = 1 khi và chỉ khi có gói tin chiều về"
+    },
+    {
+      "check": "fwd_bytes_share_range",
+      "severity": "error",
+      "passed": true,
+      "observed": 0,
+      "description": "fwd_bytes_share trong [0, 1]"
+    },
+    {
+      "check": "known_service_ratio",
+      "severity": "warn",
+      "passed": true,
+      "observed": 557472,
+      "description": "Dưới 50% flow có port nằm trong dim_port_service"
+    },
+    {
+      "check": "unique_seq_index",
+      "severity": "error",
+      "passed": true,
+      "observed": 0,
+      "description": "(source_file, seq_index) là duy nhất"
+    },
+    {
+      "check": "no_duplicate_flows",
+      "severity": "error",
+      "passed": true,
+      "observed": 0,
+      "description": "Không còn flow trùng (feature + label)"
+    },
+    {
+      "check": "all_categories_present",
+      "severity": "warn",
+      "passed": true,
+      "observed": [],
+      "description": "Đủ 9 nhóm tấn công"
+    },
+    {
+      "check": "category_in_dimension",
+      "severity": "error",
+      "passed": true,
+      "observed": [],
+      "description": "Mọi attack_category đều có trong dim_attack_category"
+    },
+    {
+      "check": "rows_match_silver",
+      "severity": "error",
+      "passed": true,
+      "observed": {
+        "flows": 2520691,
+        "cleaned_spark": 2520691
+      },
+      "description": "flows có đúng số dòng của cleaned_spark (join không làm mất/nhân dòng)"
+    },
+    {
+      "check": "rows_match_csv",
+      "severity": "error",
+      "passed": true,
+      "observed": {
+        "flows": 2520691,
+        "flows_csv": 2520691
+      },
+      "description": "flows_csv có đúng số dòng của flows (Parquet)"
+    }
+  ]
+}

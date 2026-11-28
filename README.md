@@ -17,6 +17,7 @@ CSV gốc ──► HDFS (/raw, /cleaned) ──┬──► Hive  (bảng raw +
 - [Web UI](#web-ui)
 - [Dữ liệu trên HDFS & Hive tables](#dữ-liệu-trên-hdfs--hive-tables)
 - [Spark jobs](#spark-jobs)
+- [Chất lượng dữ liệu & kiểm thử](#chất-lượng-dữ-liệu--kiểm-thử)
 - [Chạy thủ công từng bước](#chạy-thủ-công-từng-bước)
 - [Lưu ý về dữ liệu](#lưu-ý-về-dữ-liệu)
 - [Xử lý lỗi thường gặp](#xử-lý-lỗi-thường-gặp)
@@ -50,11 +51,15 @@ CIC-IDS-BigData/
 │   ├── schema.py              # Schema 79 cột + map label -> attack_category
 │   ├── dimensions.py          # Bảng dimension (port -> service, attack category)
 │   ├── ingest_raw.py          # Upload CSV gốc lên HDFS /raw/<day>/
+│   ├── cleaning_rules.py      # Các bước cleaning dạng hàm (dùng chung với tests)
 │   ├── cleaning.py            # Cleaning bằng PySpark
+│   ├── features.py            # Các hàm feature engineering (dùng chung với tests)
 │   ├── transform.py           # Feature engineering, ghi Parquet/CSV, đăng ký Hive tables
+│   ├── quality_checks.py      # Kiểm tra chất lượng dữ liệu sau transform
 │   ├── analytics.py           # 15 truy vấn Spark SQL
 │   ├── smoke_test.py          # Kiểm tra Spark đọc được HDFS + Hive
 │   └── reports/               # (sinh ra) report JSON + kết quả analytics dạng CSV
+├── tests/                     # Unit test (pytest + Spark local)
 └── benchmark/
     ├── run_benchmark.sh       # Chạy toàn bộ benchmark
     ├── prepare_samples.py     # Tạo dữ liệu 10%..400%
@@ -107,7 +112,7 @@ Từ thư mục gốc repo (Git Bash trên Windows):
 | `pandas` | Chạy `data/data_cleaning.py` (bỏ qua nếu `data/cleaned_data/` đã có file) |
 | `hdfs` | Chạy `hdfs_setup.sh`, upload `cleaned_data/*.csv` lên `/cic-ids2017/cleaned/` |
 | `hive` | Chạy `hive/create_tables.hql` (log: `spark/reports/hive_create_tables.log`) |
-| `spark` | `ingest_raw.py` → `cleaning.py` → `transform.py` |
+| `spark` | `ingest_raw.py` → `cleaning.py` → `transform.py` → `quality_checks.py` |
 | `analytics` | `analytics.py` (15 truy vấn Spark SQL) |
 
 Mọi bước đều **idempotent** – chạy lại không làm trùng dữ liệu. Bước nào lỗi script sẽ dừng và báo đỏ.
@@ -173,6 +178,7 @@ Các bảng đọc được từ **cả Hive lẫn Spark SQL** (dùng chung Hive
 | `ingest_raw.py` | `data/raw_data/*.csv` (local) | `/raw/<day>/` | ~30 s |
 | `cleaning.py` | `/raw/` | `/processed/cleaned_spark/`, `reports/cleaning_report.json` | ~4-5 phút |
 | `transform.py` | `/processed/cleaned_spark/` | `/processed/flows*`, `dim_*`, Hive tables, `reports/transform_report.json` | ~3-4 phút |
+| `quality_checks.py` | Hive `flows`, `flows_csv`, `dim_attack_category`, `/processed/cleaned_spark/` | `reports/quality_report.json` | ~2 phút |
 | `analytics.py` | Hive `flows`, `dim_*` | `/processed/analytics/`, `reports/analytics/*.csv`, `reports/analytics_timings.json` | ~2 phút |
 
 \* Trên 2 worker × 2 core × 3 GB.
@@ -196,6 +202,39 @@ Các bảng đọc được từ **cả Hive lẫn Spark SQL** (dùng chung Hive
 | Thời gian | `temporal_bucket_overview`, `temporal_bucket_category`, `temporal_label_timeline`, `temporal_hourly` |
 | Mạng | `network_top_ports`, `network_ports_per_attack`, `network_port_range`, `network_port_diversity`, `network_service_group` |
 | So sánh | `compare_label_profile`, `compare_vs_benign`, `compare_tcp_flags` |
+
+---
+
+## Chất lượng dữ liệu & kiểm thử
+
+**1. Kiểm tra chất lượng dữ liệu** (`spark/quality_checks.py`) – chạy tự động ở cuối bước `spark` của `run_pipeline.sh`, trên dữ liệu thật. Có check mức `error` thất bại → script thoát mã 1 → pipeline dừng, không chạy analytics trên dữ liệu sai.
+
+| Loại | Check |
+|---|---|
+| Theo dòng (đếm số dòng vi phạm) | Cột bắt buộc không null; không còn NaN/Infinity; thời gian, tốc độ, số gói tin không âm; `destination_port` ∈ [0, 65535]; label thuộc 15 nhãn; `attack_category` và `is_attack` khớp với label; `time_bucket` ∈ [0, 99]; `pseudo_minute` nằm trong khung giờ của file; `total_packets`, `has_response`, `fwd_bytes_share` tính đúng |
+| Toàn bảng | Có dữ liệu; `(source_file, seq_index)` duy nhất; không còn flow trùng; mọi `attack_category` có trong `dim_attack_category`; số dòng `flows` = `cleaned_spark` (JOIN không làm mất/nhân dòng); số dòng `flows_csv` = `flows` |
+| Cảnh báo (`warn`, không chặn pipeline) | Đủ 9 nhóm tấn công; ≥ 50% flow có port nằm trong `dim_port_service` |
+
+Kết quả ghi vào `spark/reports/quality_report.json`:
+
+```powershell
+docker exec jupyter spark-submit /opt/project/spark/quality_checks.py
+```
+
+**2. Unit test** (`tests/`, pytest + Spark local, không cần HDFS/Hive) – kiểm thử chính các hàm mà `cleaning.py` và `transform.py` dùng (`cleaning_rules.py`, `features.py`):
+
+| File | Nội dung |
+|---|---|
+| `test_schema.py` | Schema 79 cột, chuẩn hóa tên cột, phát hiện header sai/thiếu cột, header 8 file CSV thật (nếu có `data/raw_data`), bảng tra cứu nhãn / port / khung giờ |
+| `test_cleaning_rules.py` | `source_file`/`day`/`session`, `seq_index` đúng thứ tự, sửa label lỗi encoding, loại NaN/Infinity, loại giá trị âm (giữ sentinel `-1`), loại duplicate bỏ qua metadata |
+| `test_features.py` | Thời gian giả lập (kể cả khung giờ riêng của file DDoS), biên `port_range`, JOIN không làm nhân dòng, chia cho 0 ở feature lưu lượng, phát hiện cột hằng số |
+| `test_quality_checks.py` | Dữ liệu sạch qua hết các check; mỗi loại lỗi được cố ý tạo ra đều bị đúng check bắt được |
+
+```powershell
+docker exec -w /opt/project jupyter python3 -m pytest tests -q
+```
+
+58 test, khoảng 3 phút. Image đã có sẵn `pytest` (nếu container được tạo từ image cũ: `docker compose -f hdfs/docker-compose.yml build spark-master` rồi `up -d`).
 
 ---
 
@@ -273,6 +312,7 @@ docker exec -it hive-server hive -f /queries.hql
 docker exec jupyter spark-submit /opt/project/spark/ingest_raw.py
 docker exec jupyter spark-submit /opt/project/spark/cleaning.py
 docker exec jupyter spark-submit /opt/project/spark/transform.py
+docker exec jupyter spark-submit /opt/project/spark/quality_checks.py
 docker exec jupyter spark-submit /opt/project/spark/analytics.py
 ```
 
