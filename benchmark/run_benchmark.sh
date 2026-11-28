@@ -6,7 +6,8 @@
 #   ./benchmark/run_benchmark.sh --from b4        # từ một bước trở đi
 #
 # Các bước: prepare | b1_pandas | b1_spark | b4 | sql_spark | sql_hive | b5 | summarize
-# Trong lúc chạy, CPU/RAM của các container được ghi vào results/docker_stats.csv
+# Trong lúc chạy, CPU/RAM/IO của các container được ghi vào results/docker_stats*.csv
+# (chạy đầy đủ -> docker_stats.csv, --only b5 -> docker_stats_b5.csv, --from b4 -> docker_stats_from_b4.csv)
 set -euo pipefail
 export MSYS_NO_PATHCONV=1
 
@@ -41,39 +42,29 @@ should_run() {
 }
 submit() { docker exec jupyter spark-submit "$@" 2>&1 | grep -vE " (INFO|WARN) |^\s*$"; }
 
-# --- Ghi CPU/RAM/NetIO/BlockIO các container mỗi <= 2 giây (resource utilization) ---
+# --- Ghi CPU/RAM/NetIO/BlockIO các container ~3 giây/lần (resource utilization) ---
+# Mỗi kiểu chạy ghi file riêng và chỉ nối thêm -> không ghi đè số liệu của lần chạy khác
 mkdir -p "$RESULTS"
-STATS="$RESULTS/docker_stats.csv"
-if [[ ! -f "$STATS" ]] || ! head -n 1 "$STATS" | grep -q "net_io"; then
-    echo "timestamp,container,cpu_pct,mem_usage,net_io,block_io" > "$STATS"
-fi
-(
-    # Chỉ theo dõi các container thuộc cụm BigData của dự án (tránh lẫn container khác trên máy dev)
-    CONTAINERS=$(docker compose -f hdfs/docker-compose.yml ps --format '{{.Name}}' 2>/dev/null || true)
-    docker stats --format '{{.Name}},{{.CPUPerc}},{{.MemUsage}},{{.NetIO}},{{.BlockIO}}' $CONTAINERS 2>/dev/null \
-        | "$PYTHON" -u -c '
-import re, sys
-from datetime import datetime
+if [[ -n "$ONLY" ]]; then STATS="$RESULTS/docker_stats_$ONLY.csv"
+elif [[ "$FROM" != "${STEPS[0]}" ]]; then STATS="$RESULTS/docker_stats_from_$FROM.csv"
+else STATS="$RESULTS/docker_stats.csv"; fi
+[[ -f "$STATS" ]] || echo "timestamp,container,cpu_pct,mem_usage,net_io,block_io" > "$STATS"
 
-ansi = re.compile(r"\x1b\[[0-9;]*[a-zA-Z]|\r|%")
-seen = set()
-for raw in sys.stdin:
-    line = ansi.sub("", raw).strip()
-    if not line or "," not in line:
-        continue
-    name = line.split(",", 1)[0]
-    ts = datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
-    key = (ts, name)
-    if key in seen:
-        continue
-    if len(seen) > 500:
-        seen.clear()
-    seen.add(key)
-    print(f"{ts},{line}", flush=True)
-' >> "$STATS"
+# Chỉ theo dõi các container của cụm (tránh lẫn container khác trên máy)
+CONTAINERS=$(docker compose -f hdfs/docker-compose.yml ps --format '{{.Name}}' 2>/dev/null | tr '\n' ' ')
+PARENT=$$
+(
+    # --no-stream: mỗi lần 1 snapshot rồi thoát -> dòng ghi trọn vẹn, không có process docker chạy mãi.
+    # kill -0 $PARENT: script chính kết thúc (kể cả Ctrl+C) thì vòng lặp tự dừng.
+    while kill -0 "$PARENT" 2>/dev/null; do
+        ts=$(date +%Y-%m-%dT%H:%M:%S)
+        docker stats --no-stream --format '{{.Name}},{{.CPUPerc}},{{.MemUsage}},{{.NetIO}},{{.BlockIO}}' \
+            $CONTAINERS 2>/dev/null | sed "s|^|$ts,|; s|%||" >> "$STATS"
+        sleep 1
+    done
 ) &
 SAMPLER=$!
-trap 'pkill -P $SAMPLER 2>/dev/null || true; kill $SAMPLER 2>/dev/null || true' EXIT
+trap 'kill $SAMPLER 2>/dev/null || true' EXIT
 
 START=$(date +%s)
 

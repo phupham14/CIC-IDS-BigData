@@ -24,7 +24,9 @@ parser.add_argument("--sizes", type=lambda v: parse_list(v, int), default=SIZES)
 args = parser.parse_args()
 
 spark = get_spark("benchmark-prepare")
-spark.conf.set("spark.hadoop.dfs.replication", "1")
+# Dữ liệu mẫu sinh lại được bất cứ lúc nào -> 1 bản sao cho đỡ tốn đĩa (bản 400% ~4 GB).
+# Phải đặt trên hadoopConfiguration: spark.conf.set("spark.hadoop.*") lúc chạy không có tác dụng.
+spark._jsc.hadoopConfiguration().set("dfs.replication", "1")
 jvm = spark._jvm
 Path = jvm.org.apache.hadoop.fs.Path
 fs = jvm.org.apache.hadoop.fs.FileSystem.get(jvm.java.net.URI(RAW_DIR), spark._jsc.hadoopConfiguration())
