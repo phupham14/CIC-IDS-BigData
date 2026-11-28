@@ -21,9 +21,9 @@
     "infiltration": 36,
     "heartbleed": 11
   },
-  "write_seconds_parquet": 20.3,
-  "write_seconds_csv": 14.1,
-  "size_mb_parquet": 351.5,
+  "write_seconds_parquet": 45.3,
+  "write_seconds_csv": 32.8,
+  "size_mb_parquet": 350.9,
   "size_mb_csv": 1243.2,
   "columns": [
     "destination_port:int",
@@ -117,5 +117,5 @@
     "fwd_bytes_share:double",
     "has_response:int"
   ],
-  "elapsed_seconds": 83.2
+  "elapsed_seconds": 197.4
 }

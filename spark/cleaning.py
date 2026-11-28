@@ -9,11 +9,12 @@ import json
 import os
 import time
 
-from pyspark.sql import Window, functions as F
+from pyspark.sql import functions as F
 
+from cleaning_rules import (header_mismatches, add_source_metadata, add_seq_index, normalize_labels,
+                            drop_null_inf, drop_negative, drop_duplicate_flows)
 from config import get_spark, RAW_DIR, SPARK_CLEANED_DIR, REPORT_DIR
-from schema import (RAW_SCHEMA, COLUMNS, FEATURE_COLUMNS, DOUBLE_COLUMNS,
-                    LABEL_TO_CATEGORY, normalize_header)
+from schema import RAW_SCHEMA
 
 spark = get_spark("cleaning")
 # Mỗi file CSV nằm trọn trong 1 split -> giữ đúng thứ tự dòng khi đánh seq_index
@@ -33,18 +34,13 @@ def log_step(name, df):
 # ---------------------------------------------------------------------------
 # 1. Kiểm tra header của từng file khớp với schema tường minh
 # ---------------------------------------------------------------------------
-expected = [name for name, _ in COLUMNS]
 files = [r.path for r in spark.read.format("binaryFile")
          .option("recursiveFileLookup", True).load(RAW_DIR).select("path").collect()
          if r.path.endswith(".csv")]
 
 for path in files:
-    header = spark.read.text(path).first()[0].split(",")
-    names = [normalize_header(h) for h in header]
-    # Cột "Fwd Header Length" xuất hiện 2 lần trong file gốc
-    names[names.index("fwd_header_length", 40)] = "fwd_header_length_1"
-    if names != expected:
-        diff = [(i, a, b) for i, (a, b) in enumerate(zip(names, expected)) if a != b]
+    diff = header_mismatches(spark.read.text(path).first()[0])
+    if diff:
         raise ValueError(f"Header không khớp schema: {path}\n{diff[:5]}")
 print(f"Header OK cho {len(files)} file")
 
@@ -61,62 +57,36 @@ df = (spark.read
       .option("recursiveFileLookup", True)
       .schema(RAW_SCHEMA)
       .csv(RAW_DIR))
-
-df = (df
-      .withColumn("source_file", F.regexp_extract(F.input_file_name(), r"([^/]+)\.csv$", 1))
-      .withColumn("day", F.regexp_extract(F.input_file_name(), r"/raw/([a-z]+)/", 1))
-      .withColumn("session", F.lower(F.regexp_extract("source_file", r"(?i)(morning|afternoon)", 1)))
-      .withColumn("session", F.when(F.col("session") == "", "fullday").otherwise(F.col("session"))))
+df = add_source_metadata(df)
 
 # ---------------------------------------------------------------------------
 # 3. seq_index: vị trí dòng trong file gốc (dùng làm thời gian tương đối)
 #    Phải đánh TRƯỚC khi lọc dòng để giữ đúng vị trí ban đầu.
 # ---------------------------------------------------------------------------
-df = (df
-      .withColumn("_mid", F.monotonically_increasing_id())
-      .withColumn("seq_index",
-                  F.row_number().over(Window.partitionBy("source_file").orderBy("_mid")) - 1)
-      .withColumn("file_rows", F.count(F.lit(1)).over(Window.partitionBy("source_file")))
-      .drop("_mid"))
-
-df = df.persist()
+df = add_seq_index(df).persist()
 log_step("raw", df)
 
 # ---------------------------------------------------------------------------
-# 4. Chuẩn hóa label: sửa ký tự rác (vd 'Web Attack � Brute Force') + map nhóm
+# 4. Chuẩn hóa label + map nhóm tấn công
 # ---------------------------------------------------------------------------
-df = df.withColumn("label", F.trim(F.regexp_replace(
-    F.regexp_replace("label", r"[^\x00-\x7F]+", "-"), r"\s*-\s*", "-")))
-# 'DoS Hulk'... không có dấu '-' nên không bị ảnh hưởng; 'FTP-Patator' giữ nguyên
-
-mapping = F.create_map(*[F.lit(x) for kv in LABEL_TO_CATEGORY.items() for x in kv])
-df = df.withColumn("attack_category", F.coalesce(mapping[F.col("label")], F.lit("unknown")))
-df = df.withColumn("is_attack", (F.col("label") != "BENIGN").cast("int"))
+df = normalize_labels(df)
 
 # ---------------------------------------------------------------------------
 # 5. Infinity / NaN -> null, sau đó loại dòng thiếu giá trị
 # ---------------------------------------------------------------------------
-for c in DOUBLE_COLUMNS:
-    df = df.withColumn(c, F.when(F.isnan(c) | (F.abs(F.col(c)) == float("inf")), None)
-                       .otherwise(F.col(c)))
-df = df.dropna(subset=FEATURE_COLUMNS + ["label"])
+df = drop_null_inf(df)
 log_step("drop_null_inf", df)
 
 # ---------------------------------------------------------------------------
-# 6. Loại giá trị âm vô lý (thời gian/tốc độ không thể âm).
-#    Giữ init_win_bytes_* = -1 vì đó là giá trị sentinel của CICFlowMeter.
+# 6. Loại giá trị âm vô lý (flow_duration, flow_bytes_s, flow_packets_s)
 # ---------------------------------------------------------------------------
-df = df.filter((F.col("flow_duration") >= 0)
-               & (F.col("flow_bytes_s") >= 0)
-               & (F.col("flow_packets_s") >= 0))
+df = drop_negative(df)
 log_step("drop_negative", df)
 
 # ---------------------------------------------------------------------------
 # 7. Loại duplicate (chỉ xét feature + label, bỏ qua metadata nguồn)
 # ---------------------------------------------------------------------------
-df = df.dropDuplicates(FEATURE_COLUMNS + ["label"])
-# Cột trùng hoàn toàn với fwd_header_length
-df = df.drop("fwd_header_length_1").persist()
+df = drop_duplicate_flows(df).persist()
 log_step("drop_duplicates", df)
 
 # ---------------------------------------------------------------------------
