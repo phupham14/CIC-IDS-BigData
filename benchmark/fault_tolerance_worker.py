@@ -1,45 +1,37 @@
-"""Demo 1 (TC3.2): Kiểm thử chịu lỗi Spark Worker (Stage Resubmission khi SIGKILL).
+"""B6 - Job dùng cho kịch bản kill Spark worker (do fault_tolerance.py điều khiển, chạy trong jupyter).
 
-Chạy trong container jupyter:
-  spark-submit --master spark://spark-master:7077 \
-    --conf spark.network.timeout=30s \
-    --conf spark.executor.heartbeatInterval=5s \
-    /opt/project/benchmark/fault_tolerance_worker.py
+Job nhiều stage shuffle (repartition + groupBy + window, lặp 3 lần) để giữ executor bận đủ lâu.
+Khi một worker bị kill: executor + shuffle output trên worker đó mất -> Spark chạy lại task /
+stage bị ảnh hưởng trên worker còn lại. Kết quả phải giống hệt lần chạy không lỗi.
+
+In ra 1 dòng "RESULT {json}": seconds, rows (tổng số flow), checksum (tổng các giá trị nguyên).
 """
+import json
 import time
 
-from pyspark.sql import SparkSession, functions as F
-from pyspark.sql.window import Window
+from pyspark.sql import Window, functions as F
 
-spark = (
-    SparkSession.builder
-    .appName("fault-tolerance-worker")
-    .config("spark.sql.shuffle.partitions", "32")
-    .getOrCreate()
-)
+from config import get_spark, FLOWS_PARQUET_DIR
 
-t0 = time.perf_counter()
-print("==> Loading flows table from HDFS for heavy Shuffle workload...")
-df = spark.read.parquet("hdfs://namenode:9000/cic-ids2017/processed/flows")
+spark = get_spark("fault-tolerance-worker")
+spark.conf.set("spark.sql.shuffle.partitions", "32")
 
-# Ép nhiều stage Shuffle (repartition + groupBy + window) để giữ tác vụ chạy đủ lâu
-print("==> Executing Shuffle Stages... RUN 'docker update --restart=no spark-worker-2 && docker kill -s SIGKILL spark-worker-2' NOW!")
+start = time.perf_counter()
+df = spark.read.parquet(FLOWS_PARQUET_DIR)
+rows, checksum = None, 0
 for iteration in range(1, 4):
-    print(f"--- Shuffle iteration {iteration}/3 ---")
-    agg_df = (
-        df.repartition(32, "destination_port", "attack_category")
-        .groupBy("destination_port", "attack_category", "label")
-        .agg(
-            F.count("*").alias("flow_cnt"),
-            F.avg("flow_duration").alias("avg_duration"),
-            F.sum("total_bytes").alias("sum_bytes"),
-            F.sum("total_packets").alias("sum_packets"),
-        )
-    )
-    w = Window.partitionBy("attack_category").orderBy(F.desc("flow_cnt"))
-    ranked = agg_df.withColumn("rn", F.row_number().over(w)).filter(F.col("rn") <= 10)
-    ranked.write.format("noop").mode("overwrite").save()
+    agg = (df.repartition(32, "destination_port", "attack_category")
+             .groupBy("destination_port", "attack_category", "label")
+             .agg(F.count("*").alias("flow_cnt"),
+                  F.sum("total_packets").alias("sum_packets")))
+    w = Window.partitionBy("attack_category").orderBy(F.desc("flow_cnt"), "destination_port", "label")
+    top = agg.withColumn("rn", F.row_number().over(w)).filter(F.col("rn") <= 10)
+    total = agg.agg(F.sum("flow_cnt").alias("flows"), F.sum("sum_packets").alias("packets")).first()
+    top_flows = top.agg(F.sum("flow_cnt")).first()[0]
+    rows = total["flows"]
+    checksum += total["packets"] + top_flows
+    print(f"iteration {iteration}/3: flows={rows:,}", flush=True)
 
-elapsed = round(time.perf_counter() - t0, 2)
-print(f"==> COMPLETED SUCCESSFULLY (SUCCESS) in {elapsed}s!")
+print("RESULT " + json.dumps({"seconds": round(time.perf_counter() - start, 3),
+                              "rows": rows, "checksum": checksum}), flush=True)
 spark.stop()

@@ -1,41 +1,37 @@
-"""Demo 2 (TC3.3): Kiểm thử chịu lỗi HDFS DataNode (Transparent Failover khi SIGKILL).
+"""B6 - Job dùng cho kịch bản kill HDFS DataNode (do fault_tolerance.py điều khiển, chạy trong jupyter).
 
-Chạy trong container jupyter:
-  spark-submit --master spark://spark-master:7077 \
-    /opt/project/benchmark/fault_tolerance_datanode.py
+Quét toàn bộ block của bảng flows (25 cột số, lặp 3 lần, không cache) -> HDFS client phải đọc
+mọi block. Khi một DataNode bị kill: block có bản sao thứ 2 (dfs.replication = 2) trên DataNode
+còn lại -> client tự chuyển sang bản sao đó, job không lỗi và kết quả không đổi.
+
+In ra 1 dòng "RESULT {json}": seconds, rows (số dòng đọc được), checksum (tổng các cột nguyên).
 """
-from pyspark.sql import SparkSession
+import json
+import time
+
 from pyspark.sql import functions as F
-from pyspark.sql.types import DoubleType, IntegerType, LongType
+from pyspark.sql.types import IntegerType, LongType, DoubleType
 
-spark = (
-    SparkSession.builder
-    .appName("fault-tolerance-datanode")
-    .getOrCreate()
-)
+from config import get_spark, FLOWS_PARQUET_DIR
 
-print("==> Loading and deep-scanning flows data blocks from HDFS...")
-# Sử dụng URL HDFS tường minh tránh hiểu nhầm local fs
-df = spark.read.parquet("hdfs://namenode:9000/cic-ids2017/processed/flows")
+spark = get_spark("fault-tolerance-datanode")
 
-# Lấy 25 cột số để ép Spark đọc và giải nén toàn bộ các block thực tế (chống Column Pruning)
-numeric_cols = [
-    f.name for f in df.schema.fields
-    if isinstance(f.dataType, (DoubleType, LongType, IntegerType))
-][:25]
+start = time.perf_counter()
+df = spark.read.parquet(FLOWS_PARQUET_DIR)
+numeric = [f.name for f in df.schema.fields if isinstance(f.dataType, (DoubleType, LongType, IntegerType))][:25]
+integral = [f.name for f in df.schema.fields
+            if f.name in numeric and isinstance(f.dataType, (LongType, IntegerType))]
 
-agg_exprs = [F.count(F.lit(1)).alias("total_count")]
-for col_name in numeric_cols:
-    agg_exprs.append(F.avg(col_name).alias(f"avg_{col_name}"))
-    agg_exprs.append(F.sum(col_name).alias(f"sum_{col_name}"))
-
-# Chạy 3 vòng lặp để duy trì quét dữ liệu trong 12–20 giây, tạo khoảng thời gian đủ để kill DataNode
-print("==> Scanning 25 numeric columns across 3 iterations (~15s)... RUN DOCKER KILL DATANODE NOW!")
+rows, checksum = None, 0
 for iteration in range(1, 4):
-    print(f"--- Scan iteration {iteration}/3 ---")
-    res = df.groupBy("destination_port").agg(*agg_exprs)
-    res.write.format("noop").mode("overwrite").save()
+    # Đọc + giải nén 25 cột (tránh column pruning), checksum chỉ cộng cột nguyên -> so sánh chính xác
+    r = df.agg(F.count(F.lit(1)).alias("rows"),
+               *[F.sum(c).alias(f"sum_{c}") for c in integral],
+               *[F.avg(c).alias(f"avg_{c}") for c in numeric if c not in integral]).first()
+    rows = r["rows"]
+    checksum += sum(r[f"sum_{c}"] for c in integral)
+    print(f"iteration {iteration}/3: rows={rows:,}", flush=True)
 
-total_rows = df.count()
-print(f"==> COMPLETED SUCCESSFULLY: Read all {total_rows} rows!")
+print("RESULT " + json.dumps({"seconds": round(time.perf_counter() - start, 3),
+                              "rows": rows, "checksum": checksum}), flush=True)
 spark.stop()

@@ -5,7 +5,7 @@
 #   ./benchmark/run_benchmark.sh --only sql_hive  # chỉ một bước
 #   ./benchmark/run_benchmark.sh --from b4        # từ một bước trở đi
 #
-# Các bước: prepare | b1_pandas | b1_spark | b4 | sql_spark | sql_hive | b5 | summarize
+# Các bước: prepare | b1_pandas | b1_spark | b4 | sql_spark | sql_hive | b5 | b6 | summarize
 # Trong lúc chạy, CPU/RAM/IO của các container được ghi vào results/docker_stats*.csv
 # (chạy đầy đủ -> docker_stats.csv, --only b5 -> docker_stats_b5.csv, --from b4 -> docker_stats_from_b4.csv)
 set -euo pipefail
@@ -14,7 +14,7 @@ export MSYS_NO_PATHCONV=1
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 PYTHON="${PYTHON:-python}"
 RESULTS=benchmark/results
-STEPS=(prepare b1_pandas b1_spark b4 sql_spark sql_hive b5 summarize)
+STEPS=(prepare b1_pandas b1_spark b4 sql_spark sql_hive b5 b6 summarize)
 SCALABILITY_CORES=(1 2 4)
 SCALABILITY_SIZES="100,200"
 
@@ -105,6 +105,11 @@ fi
 if should_run b5; then
     log "B5 - Tối ưu hóa Spark (AQE, Shuffle Partitions, BHJ vs SMJ, Caching)"
     submit /opt/project/benchmark/bench_spark_optimization.py
+fi
+
+if should_run b6; then
+    log "B6 - Chịu lỗi: kill Spark worker / HDFS DataNode giữa job (~20 phút)"
+    "$PYTHON" benchmark/fault_tolerance.py
 fi
 
 if should_run summarize; then
