@@ -18,6 +18,8 @@ CSV gốc ──► HDFS (/raw, /cleaned) ──┬──► Hive  (bảng raw +
 - [Dữ liệu trên HDFS & Hive tables](#dữ-liệu-trên-hdfs--hive-tables)
 - [Spark jobs](#spark-jobs)
 - [Chất lượng dữ liệu & kiểm thử](#chất-lượng-dữ-liệu--kiểm-thử)
+- [Benchmark](#benchmark)
+- [Giám sát & chịu lỗi](#giám-sát--chịu-lỗi)
 - [Chạy thủ công từng bước](#chạy-thủ-công-từng-bước)
 - [Lưu ý về dữ liệu](#lưu-ý-về-dữ-liệu)
 - [Xử lý lỗi thường gặp](#xử-lý-lỗi-thường-gặp)
@@ -38,7 +40,7 @@ CIC-IDS-BigData/
 │   ├── raw_data/              # (tự đặt) 8 file CSV gốc - không commit
 │   └── cleaned_data/          # (sinh ra) CSV đã làm sạch - không commit
 ├── hdfs/
-│   ├── docker-compose.yml     # Hadoop + Hive + Spark + Jupyter
+│   ├── docker-compose.yml     # Hadoop (2 DataNode) + Hive + Spark + History Server + Jupyter
 │   ├── hadoop.env.example     # Cấu hình Hadoop/Hive (copy thành hadoop.env)
 │   └── hdfs_setup.sh          # Tạo cấu trúc thư mục trên HDFS
 ├── hive/
@@ -64,8 +66,10 @@ CIC-IDS-BigData/
     ├── run_benchmark.sh       # Chạy toàn bộ benchmark
     ├── prepare_samples.py     # Tạo dữ liệu 10%..400%
     ├── tasks.py               # Tác vụ B1 cài đặt bằng pandas và PySpark
-    ├── bench_*.py             # B1-B4
+    ├── bench_*.py             # B1-B4, B5 (bench_spark_optimization.py)
     ├── sql_queries.py         # Bộ truy vấn chung cho Hive và Spark SQL
+    ├── fault_tolerance.py     # B6: kill worker / DataNode giữa job (chạy trên host)
+    ├── fault_tolerance_*.py   # Job Spark dùng cho B6
     ├── summarize.py           # Gộp kết quả -> benchmark_summary.csv
     └── results/               # (sinh ra) kết quả đo
 ```
@@ -122,10 +126,12 @@ Mọi bước đều **idempotent** – chạy lại không làm trùng dữ li�
 | Service | URL |
 |---|---|
 | HDFS NameNode | http://localhost:9870 |
+| HDFS DataNode 1 / 2 | http://localhost:9864 · http://localhost:9865 |
 | YARN ResourceManager (job MapReduce của Hive) | http://localhost:8088 |
 | Spark Master (xem worker, application) | http://localhost:8080 |
 | Spark Worker 1 / 2 | http://localhost:8081 · http://localhost:8082 |
 | Spark job đang chạy | http://localhost:4040 |
+| Spark History Server (job đã chạy xong) | http://localhost:18080 |
 | JupyterLab (không cần token) | http://localhost:8888 |
 | HiveServer2 (JDBC) | `jdbc:hive2://localhost:10000` |
 
@@ -142,6 +148,7 @@ spark.table("cic_ids2017.flows").groupBy("attack_category").count().show()
 ## Dữ liệu trên HDFS & Hive tables
 
 ```
+/spark-events/                            # Event log của mọi Spark job (History Server đọc)
 /cic-ids2017/
 ├── raw/<monday..friday>/*.csv            # CSV gốc (ingest_raw.py)
 ├── cleaned/*.csv                         # CSV làm sạch bằng pandas (Hive: network_traffic_raw)
@@ -152,6 +159,7 @@ spark.table("cic_ids2017.flows").groupBy("attack_category").count().show()
     ├── dim_port_service/
     ├── dim_attack_category/
     └── analytics/<query>/                # Kết quả analytics.py
+/cic-ids2017/benchmark/raw_pXXX/          # Dữ liệu mẫu 10%..400% (prepare_samples.py, 1 bản sao)
 ```
 
 Database `cic_ids2017`:
@@ -244,7 +252,7 @@ Chạy sau khi pipeline đã xong (cluster đang chạy), mất khoảng 2-3 gi�
 
 ```bash
 ./benchmark/run_benchmark.sh                   # tất cả
-./benchmark/run_benchmark.sh --only sql_hive   # một bước: prepare | b1_pandas | b1_spark | b4 | sql_spark | sql_hive | summarize
+./benchmark/run_benchmark.sh --only sql_hive   # một bước: prepare | b1_pandas | b1_spark | b4 | sql_spark | sql_hive | b5 | b6 | summarize
 ```
 
 | Benchmark | Nội dung | Script |
@@ -253,9 +261,11 @@ Chạy sau khi pipeline đã xong (cluster đang chạy), mất khoảng 2-3 gi�
 | **B2** CSV vs Parquet | 7 truy vấn trên `flows` (Parquet) và `flows_csv` (CSV), cả Hive và Spark | `bench_sql_spark.py`, `bench_sql_hive.py` |
 | **B3** Hive vs Spark SQL | Cùng 7 truy vấn (count, group by, filter, partition filter, join, window, wide agg) | `sql_queries.py` |
 | **B4** Scalability | `cleaning`, `label_profile` với 1 / 2 / 4 core trên 100% và 200% | `bench_spark_tasks.py --benchmark scalability` |
+| **B5** Tối ưu Spark | AQE bật/tắt × `shuffle.partitions` 4/16/64/200; Broadcast Hash Join vs Sort-Merge Join; 5 truy vấn liên tiếp có/không `cache()`. Physical plan lưu ở `b5_physical_plans.txt` | `bench_spark_optimization.py` |
+| **B6** Chịu lỗi | Kill Spark worker / HDFS DataNode giữa job, so thời gian + kết quả với lần chạy không lỗi (xem [Giám sát & chịu lỗi](#giám-sát--chịu-lỗi)) | `fault_tolerance.py` |
 
 **Phương pháp đo:**
-- Mỗi cấu hình chạy 1 lần warm-up (`run=0`, không tính) + 3 lần đo, báo cáo **median**. Không dùng `cache()`.
+- Mỗi cấu hình chạy 1 lần warm-up (`run=0`, không tính) + 3 lần đo, báo cáo **median**. Không dùng `cache()` (trừ thí nghiệm cache của B5).
 - Dữ liệu 200% / 400% = nhân bản dataset gốc 2 / 4 lần (`prepare_samples.py`), cùng một file cho cả 2 engine.
 - pandas chạy trong container `jupyter` (cùng phần cứng với Spark), đọc từ docker volume `/bench_local`; **mỗi lần đo là 1 process riêng, giới hạn 10 GB RAM thật (RSS)** do process cha giám sát → vượt quá thì kill và ghi `oom`. (Không dùng `RLIMIT_AS` vì nó tính bộ nhớ ảo, khiến pandas bị báo hết RAM sớm dù RAM thật còn trống.)
 - Spark B1: 2 executor × 2 core × 2 GB. Spark B4: executor 1 core × 1 GB, giới hạn bằng `spark.cores.max`.
@@ -271,8 +281,50 @@ Chạy sau khi pipeline đã xong (cluster đang chạy), mất khoảng 2-3 gi�
 | `samples.csv` | Số dòng và dung lượng từng mức dữ liệu |
 | `docker_stats.csv` | CPU/RAM theo thời gian trong lần chạy B1–B4 (2 cột I/O để trống: lúc đó chưa thu) |
 | `docker_stats_b5.csv` | CPU/RAM/IO trong lần chạy B5 |
+| `b5_results.csv`, `b5_physical_plans.txt` | Số đo thô + physical plan của B5 |
+| `b6_fault_tolerance.csv` | Số đo B6 (`config` = `baseline` hoặc `kill_<container>`, `status` = `ok` khi kết quả khớp baseline) |
 
-> **Múi giờ khi đối chiếu:** `timestamp` trong `docker_stats*.csv` và `started_at` của `b2b3_sql_hive.csv` (chạy trên host) là giờ máy host; `started_at` của các file còn lại (chạy trong container) là giờ UTC → cộng độ lệch múi giờ (Việt Nam: +7 giờ).
+> **Múi giờ khi đối chiếu:** `timestamp` trong `docker_stats*.csv` và `started_at` của `b2b3_sql_hive.csv`, `b6_fault_tolerance.csv` (chạy trên host) là giờ máy host; `started_at` của các file còn lại (chạy trong container) là giờ UTC → cộng độ lệch múi giờ (Việt Nam: +7 giờ).
+
+---
+
+## Giám sát & chịu lỗi
+
+### Giám sát
+
+| Công cụ | Xem gì |
+|---|---|
+| **Spark History Server** – http://localhost:18080 | DAG, stage, task, lượng shuffle, executor của mọi job **đã chạy xong** (pipeline, benchmark). Mỗi job ghi event log vào `hdfs:///spark-events` (`spark.eventLog.*` trong `spark-defaults.conf`) |
+| Spark Master / job đang chạy – :8080 / :4040 | Worker còn sống, executor, tiến độ job hiện tại |
+| YARN ResourceManager – :8088 | Job MapReduce của Hive |
+| NameNode – :9870 | DataNode còn sống, block thiếu bản sao (`hdfs fsck /`) |
+| `benchmark/results/docker_stats*.csv` | CPU / RAM / network / disk I/O từng container theo thời gian |
+
+### Chịu lỗi
+
+- **HDFS:** 2 DataNode (`datanode`, `datanode2`), `dfs.replication = 2` (trong `hadoop.env` cho Hive / `hdfs dfs`, và `spark-defaults.conf` cho Spark) → mỗi block có bản sao trên cả 2 DataNode. Kiểm tra: `docker exec namenode hdfs fsck /` phải báo `Under-replicated blocks: 0`.
+- **Spark:** task lỗi được chạy lại trên executor khác; shuffle output mất cùng executor thì stage trước được tính lại (lineage). Master coi worker là chết sau 15 giây không có heartbeat (`spark.worker.timeout=15`).
+
+**B6 – kiểm chứng bằng cách kill container giữa job** (`python benchmark/fault_tolerance.py`, chạy trên host, ~20 phút):
+
+1. Chạy job bình thường 1 lần warm-up + 3 lần (**baseline**).
+2. Chạy lại 3 lần, mỗi lần 5 giây sau khi job xong vòng 1/3 (task vòng 2 đang chạy) thì `docker kill` container mục tiêu.
+3. So thời gian và kết quả (`rows` + checksum từ các cột số nguyên) với baseline → `ok` nếu khớp hoàn toàn.
+4. Bật lại container, chờ cluster đủ 2 worker + 2 DataNode (healthy) rồi mới đo lần tiếp.
+
+| Kịch bản | Job | Container bị kill | Baseline: median (min–max) | Có lỗi: median (min–max) | Kết quả |
+|---|---|---|---|---|---|
+| `worker` | 3 vòng repartition + groupBy + window (`fault_tolerance_worker.py`) | `spark-worker-2` | 57.8 s (45.6–63.3) | 78.1 s (54.3–176.8) | **3/3 đúng** (2,520,691 flow, checksum khớp) |
+| `datanode` | 3 vòng quét 25 cột số của `flows` (`fault_tolerance_datanode.py`) | `datanode2` | 36.1 s (32.9–44.8) | 92.2 s (31.7–94.6) | **3/3 đúng** (2,520,691 dòng, checksum khớp) |
+
+Sau mỗi lần kill, container được bật lại và cluster đủ 2 worker sau ~13 s, đủ 2 DataNode healthy sau ~37 s.
+
+Điều quan sát được trong log (`benchmark/results/fault_tolerance.log`, log executor trên worker):
+
+- **Kill worker:** driver phát hiện ngay (`Lost executor 0 ... worker lost: got disassociated`, `Shuffle files lost for host`), job chạy tiếp trên worker còn lại (2 core thay vì 4). Thời gian phụ thuộc lỗi rơi vào giai đoạn nào:
+  - Đang ở **map stage** (lần 1, 2): chỉ các map task có output nằm trên worker chết được chạy lại (`Resubmitted ShuffleMapTask`) → chậm thêm vài chục giây.
+  - Đang ở **reduce stage** (lần 3, 176.8 s): reduce task trên executor còn sống đang tải shuffle block từ executor đã chết → thử lại tới hết timeout mạng (stage báo lỗi sau 126.7 s) → `FetchFailedException` → Spark tính lại cả map stage lẫn reduce stage (`Resubmitting ShuffleMapStage 24 and 25`).
+- **Kill DataNode:** NameNode chỉ coi DataNode là chết sau ~10 phút, nên vẫn trả về `datanode2` trong danh sách bản sao. HDFS client thử `datanode2`, lỗi kết nối (`Failed to connect to ...:9866`) rồi chuyển sang bản sao trên `datanode` → **không mất dữ liệu**. Khi lần kết nối bị treo tới hết `dfs.client.socket-timeout` (60 s – log cách nhau đúng 1 phút) thì job chậm thêm ~1 phút (lần 1, 2); lần 3 các kết nối đều bị từ chối ngay nên không chậm.
 
 ---
 
@@ -290,8 +342,11 @@ python ..\data\data_cleaning.py
 Copy-Item hadoop.env.example hadoop.env   # nếu chưa có
 docker compose build
 docker compose up -d
-docker ps                                 # phải thấy 11 container
+docker ps                                 # phải thấy 13 container
+docker exec namenode hdfs dfs -mkdir -p /spark-events   # thư mục event log, cần có trước Spark job đầu tiên
 ```
+
+> `spark/conf/spark-defaults.conf` được **copy vào image** lúc build → sửa file này phải `docker compose build spark-master` rồi `docker compose up -d` mới có hiệu lực.
 
 **3. Upload lên HDFS**
 ```powershell
@@ -342,6 +397,10 @@ docker exec jupyter spark-submit /opt/project/spark/analytics.py
 | Log Hive có `job_local...` thay vì `Tracking URL = http://resourcemanager:8088/...` | Hive đang chạy local, chưa lên YARN → thiếu `MAPRED_CONF_mapreduce_framework_name=yarn` |
 | Container restart liên tục | `docker logs <container>`; thường do thiếu RAM hoặc sai `hadoop.env` |
 | Git Bash đổi `/opt/...` thành `C:/Program Files/Git/opt/...` | Chạy `export MSYS_NO_PATHCONV=1` trước lệnh `docker exec` |
+| Spark job lỗi ngay khi khởi động: `File does not exist: hdfs://namenode:9000/spark-events` | Chưa có thư mục event log → `docker exec namenode hdfs dfs -mkdir -p /spark-events` (`run_pipeline.sh` tự tạo) |
+| `spark-history-server` restart liên tục, log báo `file:/tmp/spark-events does not exist` | Image cũ, chưa có cấu hình event log → `docker compose build spark-master` rồi `up -d` |
+| `docker compose build` lỗi `failed to resolve source metadata ... proxy` / pip không tải được package | Proxy của Docker Desktop sai → Settings → Resources → Proxies |
+| `hdfs fsck /` báo nhiều `Under-replicated blocks` | File ghi lúc replication cũ (3) hoặc lúc mới có 1 DataNode → `docker exec namenode hdfs dfs -setrep -R 2 /cic-ids2017` |
 
 ## Tắt / dọn dẹp
 
